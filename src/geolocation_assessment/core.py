@@ -1,0 +1,357 @@
+#! /usr/bin/env python
+"""
+geolocation_assessment — Assess horizontal geolocation accuracy between
+a source and reference image using ASP's image_align and parallel_stereo.
+
+Supports sparse (interest point) and dense (MGM correlation) matching modes.
+"""
+
+import os
+import sys
+import subprocess
+from shutil import which
+from pathlib import Path
+from typing import Literal, Annotated
+
+import cyclopts
+import rioxarray  # noqa: F401
+from pyproj import CRS
+
+from .warptool import memwarp_multi_fn
+from .iotool import write_raster, fn_check
+
+
+# ═══════════════════════════════════════════════════════════════
+# Utilities
+# ═══════════════════════════════════════════════════════════════
+
+def _find_executable(name: str) -> str:
+    """Locate an executable on PATH or exit with informative message."""
+    path = which(name)
+    if path is None:
+        sys.exit(
+            f"Unable to find executable '{name}'.\n"
+            "Install ASP and ensure it is in your PATH:\n"
+            "https://stereopipeline.readthedocs.io"
+        )
+    return path
+
+
+def _run_cmd(cmd: list, msg: str = "") -> None:
+    """Run a subprocess command, printing the call and raising on failure."""
+    print(f"\n{'─'*60}")
+    if msg:
+        print(f"  {msg}")
+    print(f"  {' '.join(str(c) for c in cmd)}")
+    print(f"{'─'*60}\n")
+    code = subprocess.call([str(c) for c in cmd], shell=False)
+    if code != 0:
+        sys.exit(f"Command failed (exit code {code}): {msg}")
+
+
+def _needs_warp(src_fn: str, ref_fn: str) -> bool:
+    """Check whether two rasters need warping (different CRS, res, or extent)."""
+    src_da = rioxarray.open_rasterio(src_fn)
+    ref_da = rioxarray.open_rasterio(ref_fn)
+
+    precision = 1e-3
+    if CRS(src_da.rio.crs).is_geographic:
+        precision = 1e-8
+
+    # CRS check
+    if not CRS(src_da.rio.crs).equals(CRS(ref_da.rio.crs)):
+        return True
+
+    # Resolution check
+    src_rx, src_ry = src_da.rio.resolution()
+    ref_rx, ref_ry = ref_da.rio.resolution()
+    if abs(abs(src_rx) - abs(ref_rx)) > precision or abs(abs(src_ry) - abs(ref_ry)) > precision:
+        return True
+
+    # Extent check
+    src_bounds = src_da.rio.bounds()
+    ref_bounds = ref_da.rio.bounds()
+    for a, b in zip(src_bounds, ref_bounds):
+        if abs(a - b) > precision:
+            return True
+
+    return False
+
+
+def _get_prefix(fn: str) -> str:
+    """Get filename stem (without extension) for naming."""
+    return Path(fn).stem
+
+
+# ═══════════════════════════════════════════════════════════════
+# Main function
+# ═══════════════════════════════════════════════════════════════
+
+def geolocation_assessment(
+    source: str,
+    reference: str,
+    output: str = "/tmp/geolocation_assessment",
+    mode: Literal["sparse", "dense"] = "sparse",
+    ip_detect_method: Literal[0, 1] = 1,
+    overwrite: Annotated[bool, cyclopts.Parameter(negative="")] = False,
+    verbose: Annotated[bool, cyclopts.Parameter(negative="")] = True,
+) -> None:
+    """
+    Assess horizontal geolocation accuracy between a source and reference image.
+
+    Co-registers both images to a common grid (intersection extent at source
+    resolution), then performs either sparse interest-point matching or dense
+    pixel-level correlation using ASP tools to measure sub-pixel displacement vectors.
+
+    Parameters
+    ----------
+    source
+        Path to the source raster image.
+    reference
+        Path to the reference raster image.
+    output
+        Path to the output directory for results.
+    mode
+        Matching mode: 'sparse' (interest points) or 'dense' (MGM correlation).
+    ip_detect_method
+        Interest point detection method (sparse mode only): 0 = OBALoG, 1 = SIFT.
+    overwrite
+        Overwrite existing output files.
+    verbose
+        Print detailed progress information.
+    """
+
+    # ─── Validate inputs ───────────────────────────────────────
+    if not fn_check(source):
+        sys.exit(f"Source file not found: {source}")
+    if not fn_check(reference):
+        sys.exit(f"Reference file not found: {reference}")
+
+    # ─── Create output directory ───────────────────────────────
+    outdir = Path(output)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    # ─── Derive output naming ─────────────────────────────────
+    src_prefix = _get_prefix(source)
+    ref_prefix = _get_prefix(reference)
+    match_prefix = f"{ref_prefix}__{src_prefix}"
+
+    # ─── Warp or symlink ──────────────────────────────────────
+    src_warp_fn = outdir / f"{src_prefix}_warp.tif"
+    ref_warp_fn = outdir / f"{ref_prefix}_warp.tif"
+
+    if (not src_warp_fn.exists() or not ref_warp_fn.exists()) or overwrite:
+        if _needs_warp(source, reference):
+            if verbose:
+                print("\n══════════════════════════════════════════════════")
+                print("  Co-registering source and reference to common grid")
+                print("  Resolution: source | Extent: intersection")
+                print("══════════════════════════════════════════════════")
+
+            warped = memwarp_multi_fn(
+                [source, reference],
+                res="first",
+                extent="intersection",
+                t_srs="first",
+                r="bilinear",
+                verbose=verbose,
+            )
+
+            write_raster(warped[0], str(src_warp_fn), verbose=verbose)
+            write_raster(warped[1], str(ref_warp_fn), verbose=verbose)
+        else:
+            # No warping needed — create symlinks
+            if verbose:
+                print("\n  Source and reference already on same grid — creating symlinks")
+
+            # Remove existing symlinks/files if overwriting
+            if src_warp_fn.exists() or src_warp_fn.is_symlink():
+                src_warp_fn.unlink()
+            if ref_warp_fn.exists() or ref_warp_fn.is_symlink():
+                ref_warp_fn.unlink()
+
+            src_warp_fn.symlink_to(Path(source).resolve())
+            ref_warp_fn.symlink_to(Path(reference).resolve())
+
+            if verbose:
+                print(f"  {src_warp_fn} → {Path(source).resolve()}")
+                print(f"  {ref_warp_fn} → {Path(reference).resolve()}")
+    else:
+        if verbose:
+            print(f"\nWarped files already exist, skipping (use --overwrite to redo):")
+            print(f"  {src_warp_fn}")
+            print(f"  {ref_warp_fn}")
+
+    # ─── Set up ASP output prefix ─────────────────────────────
+    asp_outdir = outdir / "asp"
+    asp_outdir.mkdir(parents=True, exist_ok=True)
+    outprefix = str(asp_outdir / "run")
+
+    # ─── Output gpkg name ─────────────────────────────────────
+    output_gpkg = str(outdir / f"{match_prefix}_{mode}_match_points.gpkg")
+
+    # ─── Execute matching ──────────────────────────────────────
+    if mode == "sparse":
+        _run_sparse(
+            left=str(ref_warp_fn),
+            right=str(src_warp_fn),
+            outprefix=outprefix,
+            output_gpkg=output_gpkg,
+            ip_detect_method=ip_detect_method,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
+    elif mode == "dense":
+        _run_dense(
+            left=str(ref_warp_fn),
+            right=str(src_warp_fn),
+            outprefix=outprefix,
+            output_gpkg=output_gpkg,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
+    if verbose:
+        print("\n══════════════════════════════════════════════════")
+        print("  Geolocation assessment complete")
+        print(f"  Results in: {outdir}")
+        if os.path.exists(output_gpkg):
+            print(f"  Match points: {output_gpkg}")
+        print("══════════════════════════════════════════════════\n")
+
+
+# ═══════════════════════════════════════════════════════════════
+# Sparse matching
+# ═══════════════════════════════════════════════════════════════
+
+def _run_sparse(
+    left: str,
+    right: str,
+    outprefix: str,
+    output_gpkg: str,
+    ip_detect_method: int,
+    overwrite: bool,
+    verbose: bool,
+) -> None:
+    """Run sparse interest-point matching via image_align."""
+
+    if os.path.exists(output_gpkg) and not overwrite:
+        if verbose:
+            print(f"\nSparse matches already exist: {output_gpkg}")
+            print("  Use --overwrite to regenerate.")
+        return
+
+    if verbose:
+        print("\n══════════════════════════════════════════════════")
+        print("  Running sparse matching (image_align)")
+        print("══════════════════════════════════════════════════")
+
+    image_align_bin = _find_executable("image_align")
+
+    cmd = [
+        image_align_bin,
+        left,
+        right,
+        "--output-prefix", outprefix,
+        "--ip-detect-method", str(ip_detect_method),
+        "--ip-per-tile", "200",
+        "--matches-per-tile", "100",
+        "--individually-normalize",
+    ]
+
+    _run_cmd(cmd, msg="Sparse matching: image_align")
+
+    # Rename ASP output to desired gpkg name
+    asp_gpkg = f"{outprefix}-dm.gpkg"
+    if os.path.exists(asp_gpkg):
+        os.replace(asp_gpkg, output_gpkg)
+        if verbose:
+            print(f"\n  Sparse matches written to: {output_gpkg}")
+    else:
+        if verbose:
+            print(f"\n  Warning: expected output not found: {asp_gpkg}")
+
+
+# ═══════════════════════════════════════════════════════════════
+# Dense matching
+# ═══════════════════════════════════════════════════════════════
+
+def _run_dense(
+    left: str,
+    right: str,
+    outprefix: str,
+    output_gpkg: str,
+    overwrite: bool,
+    verbose: bool,
+) -> None:
+    """Run dense correlation via parallel_stereo, then extract matches via image_align."""
+
+    disparity_fn = f"{outprefix}-F.tif"
+    dm_outprefix = f"{outprefix}_dm"
+
+    # ── Step 1: Dense correlation with parallel_stereo ─────────
+    if (not os.path.exists(disparity_fn)) or overwrite:
+        if verbose:
+            print("\n══════════════════════════════════════════════════")
+            print("  Running dense correlation (parallel_stereo)")
+            print("══════════════════════════════════════════════════")
+
+        parallel_stereo_bin = _find_executable("parallel_stereo")
+
+        cmd = [
+            parallel_stereo_bin,
+            "--correlator-mode",
+            left,
+            right,
+            outprefix,
+            "--stereo-algorithm", "asp_mgm",
+            "--cost-mode", "4",
+            "--corr-seed-mode", "0",
+            "--corr-search", "-30", "-30", "30", "30",
+            "--subpixel-mode", "9",
+            "--individually-normalize",
+        ]
+
+        _run_cmd(cmd, msg="Dense correlation: parallel_stereo")
+    else:
+        if verbose:
+            print(f"\n  Disparity map already exists: {disparity_fn}")
+            print("  Use --overwrite to regenerate.")
+
+    # ── Step 2: Extract matches from disparity via image_align ─
+    if (not os.path.exists(output_gpkg)) or overwrite:
+        if not os.path.exists(disparity_fn):
+            sys.exit(
+                f"Disparity map not found: {disparity_fn}\n"
+                "Dense correlation may have failed."
+            )
+
+        if verbose:
+            print("\n══════════════════════════════════════════════════")
+            print("  Extracting dense matches (image_align)")
+            print("══════════════════════════════════════════════════")
+
+        image_align_bin = _find_executable("image_align")
+
+        disparity_params_str = f"{disparity_fn} 30000"
+
+        cmd = [
+            image_align_bin,
+            left,
+            right,
+            "--disparity-params", disparity_params_str,
+            "--output-prefix", dm_outprefix,
+            "--match-points-geopackage", output_gpkg,
+            "--individually-normalize",
+        ]
+
+        _run_cmd(cmd, msg="Dense match extraction: image_align")
+
+    else:
+        if verbose:
+            print(f"\n  Dense matches already exist: {output_gpkg}")
+            print("  Use --overwrite to regenerate.")
+
+    if verbose and os.path.exists(output_gpkg):
+        print(f"\n  Dense matches written to: {output_gpkg}")
