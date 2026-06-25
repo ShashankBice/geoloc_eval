@@ -288,7 +288,7 @@ def _run_dense(
     """Run dense correlation via parallel_stereo, then extract matches via image_align."""
 
     disparity_fn = f"{outprefix}-F.tif"
-    disp_agreement_fn = f"{outprefix}-corr-L-R-disp-diff.tif"
+    disp_agreement_fn = f"{outprefix}-L-R-disp-diff.tif"
     dm_outprefix = f"{outprefix}_dm"
 
     # ── Step 1: Dense correlation with parallel_stereo ─────────
