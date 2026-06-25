@@ -258,6 +258,7 @@ def _run_sparse(
         "--ip-per-tile", "200",
         "--matches-per-tile", "100",
         "--individually-normalize",
+        "--match-points-geopackage", output_gpkg,
     ]
 
     _run_cmd(cmd, msg="Sparse matching: image_align")
