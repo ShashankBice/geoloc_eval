@@ -311,7 +311,7 @@ def _run_dense(
             "--corr-seed-mode", "0",
             "--corr-search", "-30", "-30", "30", "30",
             "--subpixel-mode", "9",
-            "--save-left-right-disparity-difference"
+            "--save-left-right-disparity-difference", 
             "--individually-normalize",
         ]
 
