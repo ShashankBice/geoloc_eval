@@ -256,6 +256,7 @@ def _run_sparse(
         "--output-prefix", outprefix,
         "--ip-detect-method", str(ip_detect_method),
         "--ip-per-tile", "200",
+        "--ip-per-image","0",
         "--matches-per-tile", "100",
         "--individually-normalize",
         "--match-points-geopackage", output_gpkg,
