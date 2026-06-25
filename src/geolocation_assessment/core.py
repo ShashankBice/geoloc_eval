@@ -88,8 +88,8 @@ def _get_prefix(fn: str) -> str:
 # ═══════════════════════════════════════════════════════════════
 
 def geolocation_assessment(
-    source: str,
     reference: str,
+    source: str,
     output: str = "/tmp/geolocation_assessment",
     mode: Literal["sparse", "dense"] = "sparse",
     ip_detect_method: Literal[0, 1] = 1,
@@ -105,10 +105,10 @@ def geolocation_assessment(
 
     Parameters
     ----------
-    source
-        Path to the source raster image.
     reference
         Path to the reference raster image.
+    source
+        Path to the source raster image.
     output
         Path to the output directory for results.
     mode
@@ -122,11 +122,11 @@ def geolocation_assessment(
     """
 
     # ─── Validate inputs ───────────────────────────────────────
-    if not fn_check(source):
-        sys.exit(f"Source file not found: {source}")
     if not fn_check(reference):
         sys.exit(f"Reference file not found: {reference}")
-
+    if not fn_check(source):
+        sys.exit(f"Source file not found: {source}")
+    
     # ─── Create output directory ───────────────────────────────
     outdir = Path(output)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -288,6 +288,7 @@ def _run_dense(
     """Run dense correlation via parallel_stereo, then extract matches via image_align."""
 
     disparity_fn = f"{outprefix}-F.tif"
+    disp_agreement_fn = f"{outprefix}-corr-L-R-disp-diff.tif"
     dm_outprefix = f"{outprefix}_dm"
 
     # ── Step 1: Dense correlation with parallel_stereo ─────────
@@ -310,6 +311,7 @@ def _run_dense(
             "--corr-seed-mode", "0",
             "--corr-search", "-30", "-30", "30", "30",
             "--subpixel-mode", "9",
+            "--save-left-right-disparity-difference"
             "--individually-normalize",
         ]
 
@@ -334,7 +336,7 @@ def _run_dense(
 
         image_align_bin = _find_executable("image_align")
 
-        disparity_params_str = f"{disparity_fn} 30000"
+        disparity_params_str = f"{disparity_fn} 30000 {disp_agreement_fn}"
 
         cmd = [
             image_align_bin,
