@@ -1,2 +1,40 @@
 # geolocation_assessment
 Determine geolocation accuracy of an orthoimage against a known reference using the Ames Stereo Pipeline matching functionalities
+## Install instruction
+For installing the package, we use the pixi software. It can be installed using the command: `curl -fsSL https://pixi.sh/install.sh | sh`
+**Steps for installing and using the package**
+* git clone https://github.com/ShashankBice/geolocation_assessment.git
+* cd geolocation_assessment
+* pixi install
+**Steps for using the package**
+* Go to the local geolocation_assessment directory each time a new shell is loaded and run `pixi shell`
+* The package is ready to be used, and feel free to change directory to go to where the data exists.
+
+## Runtime options 
+```console
+geolocation-assessment --help 
+Usage: geolocation-assessment REFERENCE SOURCE [ARGS]
+
+Assess horizontal geolocation accuracy between a source and reference image.
+
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help (-h)  Display this message and exit.                                                                                              │
+│ --version    Display application version.                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  REFERENCE --reference                Path to the reference raster image. [required]                                                   │
+│ *  SOURCE --source                      Path to the source raster image. [required]                                                      │
+│    OUTPUT --output                      Path to the output directory for results. [default: /tmp/geolocation_assessment]                 │
+│    MODE --mode                          Matching mode:                                                                                   │
+│                                                                                                                                          │
+│                                          • 'sparse_ip': sparse interest-point matching via image_align.                                  │
+│                                          • 'sparse_disp': sparse disparity matching via sparse_disp.                                     │
+│                                          • 'dense_disp': dense MGM correlation via parallel_stereo. [choices: sparse_ip, sparse_disp,    │
+│                                         dense_disp] [default: sparse_ip]                                                                 │
+│    IP-DETECT-METHOD --ip-detect-method  Interest point detection method (sparse_ip mode only): 0 = OBALoG, 1 = SIFT. [choices: 0, 1]     │
+│                                         [default: 1]                                                                                     │
+│    UNCERTAINTY-MODE --uncertainty-mode  Uncertainty estimation mode (sparse_disp mode only): 1 (Peak-sharpness)- 2 (Cremer-Rao).         │
+│                                         [choices: 1, 2] [default: 2]                                                                     │
+│    OVERWRITE --overwrite                Overwrite existing output files. [default: False]                                                │
+│    VERBOSE --verbose                    Print detailed progress information. [default: True]                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯```
