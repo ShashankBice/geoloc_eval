@@ -1,9 +1,12 @@
 #! /usr/bin/env python
 """
 geolocation_assessment — Assess horizontal geolocation accuracy between
-a source and reference image using ASP's image_align and parallel_stereo.
+a source and reference image using ASP's image_align, sparse_disp, and parallel_stereo.
 
-Supports sparse (interest point) and dense (MGM correlation) matching modes.
+Supports three matching modes:
+  - sparse_ip:   sparse interest-point matching (image_align)
+  - sparse_disp: sparse disparity correlation (sparse_disp)
+  - dense_disp:  dense MGM correlation (parallel_stereo + image_align)
 """
 
 import os
@@ -91,8 +94,9 @@ def geolocation_assessment(
     reference: str,
     source: str,
     output: str = "/tmp/geolocation_assessment",
-    mode: Literal["sparse", "dense"] = "sparse",
+    mode: Literal["sparse_ip", "sparse_disp", "dense_disp"] = "sparse_ip",
     ip_detect_method: Literal[0, 1] = 1,
+    uncertainty_mode: Literal[1, 2] = 2,
     overwrite: Annotated[bool, cyclopts.Parameter(negative="")] = False,
     verbose: Annotated[bool, cyclopts.Parameter(negative="")] = True,
 ) -> None:
@@ -100,8 +104,9 @@ def geolocation_assessment(
     Assess horizontal geolocation accuracy between a source and reference image.
 
     Co-registers both images to a common grid (intersection extent at source
-    resolution), then performs either sparse interest-point matching or dense
-    pixel-level correlation using ASP tools to measure sub-pixel displacement vectors.
+    resolution), then performs sparse interest-point matching, sparse disparity
+    correlation, or dense pixel-level correlation using ASP tools to measure
+    sub-pixel displacement vectors.
 
     Parameters
     ----------
@@ -112,9 +117,14 @@ def geolocation_assessment(
     output
         Path to the output directory for results.
     mode
-        Matching mode: 'sparse' (interest points) or 'dense' (MGM correlation).
+        Matching mode:
+        - 'sparse_ip': sparse interest-point matching via image_align.
+        - 'sparse_disp': sparse disparity matching via sparse_disp.
+        - 'dense_disp': dense MGM correlation via parallel_stereo.
     ip_detect_method
-        Interest point detection method (sparse mode only): 0 = OBALoG, 1 = SIFT.
+        Interest point detection method (sparse_ip mode only): 0 = OBALoG, 1 = SIFT.
+    uncertainty_mode
+        Uncertainty estimation mode (sparse_disp mode only): 1 (Peak-sharpness)- 2 (Cremer-Rao).
     overwrite
         Overwrite existing output files.
     verbose
@@ -191,8 +201,9 @@ def geolocation_assessment(
     output_gpkg = str(outdir / f"{match_prefix}_{mode}_match_points.gpkg")
 
     # ─── Execute matching ──────────────────────────────────────
-    if mode == "sparse":
-        _run_sparse(
+    # ─── Execute matching ──────────────────────────────────────
+    if mode == "sparse_ip":
+        _run_sparse_ip(
             left=str(ref_warp_fn),
             right=str(src_warp_fn),
             outprefix=outprefix,
@@ -202,8 +213,19 @@ def geolocation_assessment(
             verbose=verbose,
         )
 
-    elif mode == "dense":
-        _run_dense(
+    elif mode == "sparse_disp":
+        _run_sparse_disp(
+            left=str(ref_warp_fn),
+            right=str(src_warp_fn),
+            outprefix=outprefix,
+            output_gpkg=output_gpkg,
+            uncertainty_mode=uncertainty_mode,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
+    elif mode == "dense_disp":
+        _run_dense_disp(
             left=str(ref_warp_fn),
             right=str(src_warp_fn),
             outprefix=outprefix,
@@ -220,12 +242,21 @@ def geolocation_assessment(
             print(f"  Match points: {output_gpkg}")
         print("══════════════════════════════════════════════════\n")
 
+    if verbose:
+        print("\n══════════════════════════════════════════════════")
+        print("  Geolocation assessment complete")
+        print(f"  Results in: {outdir}")
+        if os.path.exists(output_gpkg):
+            print(f"  Match points: {output_gpkg}")
+        print("══════════════════════════════════════════════════\n")
+
+
 
 # ═══════════════════════════════════════════════════════════════
-# Sparse matching
+# Sparse IP matching
 # ═══════════════════════════════════════════════════════════════
 
-def _run_sparse(
+def _run_sparse_ip(
     left: str,
     right: str,
     outprefix: str,
@@ -238,13 +269,13 @@ def _run_sparse(
 
     if os.path.exists(output_gpkg) and not overwrite:
         if verbose:
-            print(f"\nSparse matches already exist: {output_gpkg}")
+            print(f"\nSparse IP matches already exist: {output_gpkg}")
             print("  Use --overwrite to regenerate.")
         return
 
     if verbose:
         print("\n══════════════════════════════════════════════════")
-        print("  Running sparse matching (image_align)")
+        print("  Running sparse IP matching (image_align)")
         print("══════════════════════════════════════════════════")
 
     image_align_bin = _find_executable("image_align")
@@ -256,30 +287,80 @@ def _run_sparse(
         "--output-prefix", outprefix,
         "--ip-detect-method", str(ip_detect_method),
         "--ip-per-tile", "200",
-        "--ip-per-image","0",
+        "--ip-per-image", "0",
         "--matches-per-tile", "100",
         "--individually-normalize",
         "--match-points-geopackage", output_gpkg,
     ]
 
-    _run_cmd(cmd, msg="Sparse matching: image_align")
+    _run_cmd(cmd, msg="Sparse IP matching: image_align")
 
     # Rename ASP output to desired gpkg name
     asp_gpkg = f"{outprefix}-dm.gpkg"
     if os.path.exists(asp_gpkg):
         os.replace(asp_gpkg, output_gpkg)
         if verbose:
-            print(f"\n  Sparse matches written to: {output_gpkg}")
+            print(f"\n  Sparse IP matches written to: {output_gpkg}")
     else:
         if verbose:
             print(f"\n  Warning: expected output not found: {asp_gpkg}")
 
+# ═══════════════════════════════════════════════════════════════
+# Sparse disparity matching
+# ═══════════════════════════════════════════════════════════════
+
+def _run_sparse_disp(
+    left: str,
+    right: str,
+    outprefix: str,
+    output_gpkg: str,
+    uncertainty_mode: int,
+    overwrite: bool,
+    verbose: bool,
+) -> None:
+    """Run sparse disparity matching via sparse_disp."""
+
+    if os.path.exists(output_gpkg) and not overwrite:
+        if verbose:
+            print(f"\nSparse disparity matches already exist: {output_gpkg}")
+            print("  Use --overwrite to regenerate.")
+        return
+
+    if verbose:
+        print("\n══════════════════════════════════════════════════")
+        print("  Running sparse disparity matching (sparse_disp)")
+        print("══════════════════════════════════════════════════")
+
+    sparse_disp_bin = _find_executable("sparse_disp")
+
+    cmd = [
+        sparse_disp_bin,
+        left,
+        right,
+        outprefix,
+        "--coarse", "100",
+        "--fine", "100",
+        "--subpixel-mode", "1",
+        "--uncertainty-mode", str(uncertainty_mode),
+        "--save-match-file",
+        "--match-points-geopackage", output_gpkg,
+    ]
+
+    _run_cmd(cmd, msg="Sparse disparity matching: sparse_disp")
+
+    if os.path.exists(output_gpkg):
+        if verbose:
+            print(f"\n  Sparse disparity matches written to: {output_gpkg}")
+    else:
+        if verbose:
+            print(f"\n  Warning: expected output not found: {output_gpkg}")
+
 
 # ═══════════════════════════════════════════════════════════════
-# Dense matching
+# Dense disparity matching
 # ═══════════════════════════════════════════════════════════════
 
-def _run_dense(
+def _run_dense_disp(
     left: str,
     right: str,
     outprefix: str,
@@ -288,6 +369,7 @@ def _run_dense(
     verbose: bool,
 ) -> None:
     """Run dense correlation via parallel_stereo, then extract matches via image_align."""
+
 
     disparity_fn = f"{outprefix}-F.tif"
     disp_agreement_fn = f"{outprefix}-L-R-disp-diff.tif"
@@ -308,11 +390,12 @@ def _run_dense(
             left,
             right,
             outprefix,
-            "--stereo-algorithm", "asp_mgm",
-            "--cost-mode", "4",
+            #"--stereo-algorithm", "asp_mgm",
+            "--stereo-algorithm", "asp_bm",
+            "--cost-mode", "2",
             "--corr-seed-mode", "0",
             "--corr-search", "-30", "-30", "30", "30",
-            "--subpixel-mode", "9",
+            "--subpixel-mode", "1",
             "--save-left-right-disparity-difference", 
             "--individually-normalize",
         ]
