@@ -2,10 +2,12 @@
 Determine geolocation accuracy of an orthoimage against a known reference using the Ames Stereo Pipeline matching functionalities
 ## Install instruction
 For installing the package, we use the pixi software. It can be installed using the command: `curl -fsSL https://pixi.sh/install.sh | sh`
+
 **Steps for installing and using the package**
 * git clone https://github.com/ShashankBice/geolocation_assessment.git
 * cd geolocation_assessment
 * pixi install
+  
 **Steps for using the package**
 * Go to the local geolocation_assessment directory each time a new shell is loaded and run `pixi shell`
 * The package is ready to be used, and feel free to change directory to go to where the data exists.
@@ -37,4 +39,4 @@ Assess horizontal geolocation accuracy between a source and reference image.
 │                                         [choices: 1, 2] [default: 2]                                                                     │
 │    OVERWRITE --overwrite                Overwrite existing output files. [default: False]                                                │
 │    VERBOSE --verbose                    Print detailed progress information. [default: True]                                             │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯```
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
