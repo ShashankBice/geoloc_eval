@@ -3,6 +3,11 @@ Determine geolocation accuracy of an orthoimage against a known reference using 
 ## Install instruction
 For installing the package, we use the pixi software. It can be installed using the command: `curl -fsSL https://pixi.sh/install.sh | sh`
 
+
+**Ames Stereo Pipeline Setup**
+* The software requires Ames Stereo Pipeline to be installed. The easiest way to do that is to get the Ames Stereo Pipeline pre-compiled executable, and add the path to it's bin directory in the bashrc file, so that the corresponding exectuables can be called from this program.
+
+  
 **Steps for installing and using the package**
 * git clone https://github.com/ShashankBice/geolocation_assessment.git
 * cd geolocation_assessment
