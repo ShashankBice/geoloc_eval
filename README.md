@@ -40,8 +40,14 @@ Assess horizontal geolocation accuracy between a source and reference image.
 │                                         dense_disp] [default: sparse_ip]                                                                 │
 │    IP-DETECT-METHOD --ip-detect-method  Interest point detection method (sparse_ip mode only): 0 = OBALoG, 1 = SIFT. [choices: 0, 1]     │
 │                                         [default: 1]                                                                                     │
-│    UNCERTAINTY-MODE --uncertainty-mode  Uncertainty estimation mode (sparse_disp mode only): 1 (Peak-sharpness)- 2 (Cremer-Rao).         │
-│                                         [choices: 1, 2] [default: 2]                                                                     │
+│    METRIC --metric                      Per-match quality metric (sparse_disp mode only):                                                │
+│                                                                                                                                          │
+│                                          • 'parabola_curvature': sigma = 1/sqrt(peak sharpness) (small = good).                          │
+│                                          • 'cramer_rao': sigma = sqrt((1-C)/peak sharpness) (small = good).                              │
+│                                          • 'peak_ratio': competing peak / main peak (small = good).                                      │
+│                                          • 'snr': correlation signal-to-noise ratio (large = good).                                      │
+│                                         [choices: parabola_curvature, cramer_rao, peak_ratio, snr]                                       │
+│                                         [default: cramer_rao]                                                                            │
 │    OVERWRITE --overwrite                Overwrite existing output files. [default: False]                                                │
 │    VERBOSE --verbose                    Print detailed progress information. [default: True]                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

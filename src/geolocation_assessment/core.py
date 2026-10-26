@@ -14,9 +14,10 @@ import sys
 import subprocess
 from shutil import which
 from pathlib import Path
-from typing import Literal, Annotated
+from typing import Literal, Annotated, Optional
 
 import cyclopts
+import rasterio
 import rioxarray  # noqa: F401
 from pyproj import CRS
 
@@ -50,6 +51,42 @@ def _run_cmd(cmd: list, msg: str = "") -> None:
     code = subprocess.call([str(c) for c in cmd], shell=False)
     if code != 0:
         sys.exit(f"Command failed (exit code {code}): {msg}")
+
+
+def _check_level1b(src_fn: str, ref_fn: str, verbose: bool) -> bool:
+    """
+    Return True when neither image has a CRS (Level-1B / non-orthorectified scenes).
+
+    Without a CRS nothing can be warped, so the inputs are used as they are: the user
+    is expected to have ensured both images have the same dimensions and cover the
+    same area. Results are then in pixel units.
+    """
+    with rasterio.open(src_fn) as s, rasterio.open(ref_fn) as r:
+        src_crs, ref_crs = s.crs, r.crs
+        src_shape, ref_shape = (s.height, s.width), (r.height, r.width)
+
+    if src_crs is not None and ref_crs is not None:
+        return False
+    if (src_crs is None) != (ref_crs is None):
+        sys.exit(
+            "Only one of the two images has a CRS. Use two orthorectified (projected) "
+            "images, or two Level-1B images without a CRS."
+        )
+    if src_shape != ref_shape:
+        sys.exit(
+            f"Images have no CRS and different dimensions (reference {ref_shape}, "
+            f"source {src_shape}). For Level-1B scenes the images must have the same "
+            "dimensions and cover the same area."
+        )
+    if verbose:
+        print("\n══════════════════════════════════════════════════")
+        print("  No CRS found: treating inputs as Level-1B scenes")
+        print("  The images are not warped. This expects that you have")
+        print("  ensured they have the same dimensions and cover the same area.")
+        print("  Offsets are in pixels: dx = source - reference column,")
+        print("  dy = source - reference row (positive down).")
+        print("══════════════════════════════════════════════════")
+    return True
 
 
 def _needs_warp(src_fn: str, ref_fn: str) -> bool:
@@ -96,7 +133,10 @@ def geolocation_assessment(
     output: str = "/tmp/geolocation_assessment",
     mode: Literal["sparse_ip", "sparse_disp", "dense_disp"] = "sparse_ip",
     ip_detect_method: Literal[0, 1] = 1,
-    uncertainty_mode: Literal[1, 2] = 2,
+    metric: Literal["parabola_curvature", "cramer_rao", "peak_ratio", "snr"] = "cramer_rao",
+    search_range: int = 30,
+    visualize: Annotated[bool, cyclopts.Parameter(negative="")] = False,
+    radial_clim: Annotated[Optional[tuple[float, float]], cyclopts.Parameter(negative="")] = None,
     overwrite: Annotated[bool, cyclopts.Parameter(negative="")] = False,
     verbose: Annotated[bool, cyclopts.Parameter(negative="")] = True,
 ) -> None:
@@ -107,6 +147,10 @@ def geolocation_assessment(
     resolution), then performs sparse interest-point matching, sparse disparity
     correlation, or dense pixel-level correlation using ASP tools to measure
     sub-pixel displacement vectors.
+
+    Level-1B (non-orthorectified) scenes without a CRS are matched as they are,
+    with no warping: the user must ensure both images have the same dimensions
+    and cover the same area. Offsets are then in pixels (dy positive down).
 
     Parameters
     ----------
@@ -123,8 +167,24 @@ def geolocation_assessment(
         - 'dense_disp': dense MGM correlation via parallel_stereo.
     ip_detect_method
         Interest point detection method (sparse_ip mode only): 0 = OBALoG, 1 = SIFT.
-    uncertainty_mode
-        Uncertainty estimation mode (sparse_disp mode only): 1 (Peak-sharpness)- 2 (Cremer-Rao).
+    metric
+        Per-match quality metric (sparse_disp mode only):
+        - 'parabola_curvature': sigma = 1/sqrt(peak sharpness) (small = good).
+        - 'cramer_rao': sigma = sqrt((1-C)/peak sharpness) (small = good).
+        - 'peak_ratio': competing peak / main peak, a uniqueness test (small = good).
+        - 'snr': correlation signal-to-noise ratio (large = good).
+    search_range
+        Initial x/y search range in pixels (sparse_disp mode only). The default of
+        30 matches the dense_disp correlation search window (--corr-search -30 -30 30 30).
+    visualize
+        Also write two figures next to the match points: an error report
+        (REF__SRC_MODE_error_report.png: circular error plot, dx/dy histograms,
+        statistics) and a map view (REF__SRC_MODE_mapview.png: reference and
+        source images, matches coloured by radial offset and by match quality).
+    radial_clim
+        Colour stretch (min max; metres, or pixels for Level-1B) for the radial offset in the map view.
+        Defaults to the 2-98 percentile of this run; pass the same values across
+        a batch so map views compare directly.
     overwrite
         Overwrite existing output files.
     verbose
@@ -147,11 +207,13 @@ def geolocation_assessment(
     match_prefix = f"{ref_prefix}__{src_prefix}"
 
     # ─── Warp or symlink ──────────────────────────────────────
+    level1b = _check_level1b(source, reference, verbose)
+
     src_warp_fn = outdir / f"{src_prefix}_warp.tif"
     ref_warp_fn = outdir / f"{ref_prefix}_warp.tif"
 
     if (not src_warp_fn.exists() or not ref_warp_fn.exists()) or overwrite:
-        if _needs_warp(source, reference):
+        if not level1b and _needs_warp(source, reference):
             if verbose:
                 print("\n══════════════════════════════════════════════════")
                 print("  Co-registering source and reference to common grid")
@@ -201,7 +263,6 @@ def geolocation_assessment(
     output_gpkg = str(outdir / f"{match_prefix}_{mode}_match_points.gpkg")
 
     # ─── Execute matching ──────────────────────────────────────
-    # ─── Execute matching ──────────────────────────────────────
     if mode == "sparse_ip":
         _run_sparse_ip(
             left=str(ref_warp_fn),
@@ -209,6 +270,7 @@ def geolocation_assessment(
             outprefix=outprefix,
             output_gpkg=output_gpkg,
             ip_detect_method=ip_detect_method,
+            pixel_only=level1b,
             overwrite=overwrite,
             verbose=verbose,
         )
@@ -219,7 +281,8 @@ def geolocation_assessment(
             right=str(src_warp_fn),
             outprefix=outprefix,
             output_gpkg=output_gpkg,
-            uncertainty_mode=uncertainty_mode,
+            metric=metric,
+            search_range=search_range,
             overwrite=overwrite,
             verbose=verbose,
         )
@@ -230,6 +293,22 @@ def geolocation_assessment(
             right=str(src_warp_fn),
             outprefix=outprefix,
             output_gpkg=output_gpkg,
+            pixel_only=level1b,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
+    if visualize:
+        _visualize(
+            ref_fn=str(ref_warp_fn),
+            src_fn=str(src_warp_fn),
+            output_gpkg=output_gpkg,
+            fig_prefix=str(outdir / f"{match_prefix}_{mode}"),
+            names=(ref_prefix, src_prefix),
+            mode=mode,
+            pixel_units=level1b,
+            lr_disp_diff_fn=f"{outprefix}-L-R-disp-diff.tif",
+            radial_clim=radial_clim,
             overwrite=overwrite,
             verbose=verbose,
         )
@@ -242,14 +321,140 @@ def geolocation_assessment(
             print(f"  Match points: {output_gpkg}")
         print("══════════════════════════════════════════════════\n")
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# Visualization
+# ═══════════════════════════════════════════════════════════════
+
+def _visualize(
+    ref_fn: str,
+    src_fn: str,
+    output_gpkg: str,
+    fig_prefix: str,
+    names: tuple[str, str],
+    mode: str,
+    lr_disp_diff_fn: str,
+    radial_clim: Optional[tuple[float, float]],
+    overwrite: bool,
+    verbose: bool,
+    pixel_units: bool = False,
+) -> None:
+    """Write the error report and map view figures for a set of match points."""
+
+    if not os.path.exists(output_gpkg):
+        print(f"\n  No match points to plot: {output_gpkg}")
+        return
+
+    report_fn = f"{fig_prefix}_error_report.png"
+    mapview_fn = f"{fig_prefix}_mapview.png"
+    if os.path.exists(report_fn) and os.path.exists(mapview_fn) and not overwrite:
+        if verbose:
+            print(f"\nFigures already exist: {report_fn}, {mapview_fn}")
+            print("  Use --overwrite to regenerate.")
+        return
+
+    import geopandas as gpd
+    from . import plotting
+
+    gdf = gpd.read_file(output_gpkg)
+    if len(gdf) == 0:
+        print(f"\n  No match points to plot: {output_gpkg}")
+        return
+
+    # Shared part of the two names (e.g. the scene id) on the first line, the
+    # differing parts (e.g. band names) on the second.
+    ref_name, src_name = names
+    common = os.path.commonprefix([ref_name, src_name])
+    if len(common) >= 8:
+        ref_name, src_name = ref_name[len(common):], src_name[len(common):]
+        title = f"{common.rstrip('_-.')}\n{src_name} relative to {ref_name}  |  {mode}"
+    else:
+        title = f"{src_name} relative to {ref_name}  |  {mode}"
+
     if verbose:
         print("\n══════════════════════════════════════════════════")
-        print("  Geolocation assessment complete")
-        print(f"  Results in: {outdir}")
-        if os.path.exists(output_gpkg):
-            print(f"  Match points: {output_gpkg}")
-        print("══════════════════════════════════════════════════\n")
+        print("  Plotting error report and map view")
+        print("══════════════════════════════════════════════════")
 
+    plotting.error_report(gdf, report_fn, title=title, pixel_units=pixel_units)
+    unit = "px" if pixel_units else "m"
+    clim_label = f"{radial_clim[0]:g}–{radial_clim[1]:g} {unit} (fixed)" if radial_clim else ""
+    plotting.map_view(
+        ref_fn, src_fn, gdf, mapview_fn, title=title,
+        quality=plotting.match_quality(gdf, lr_disp_diff_fn),
+        radial_clim=radial_clim, clim_label=clim_label,
+        ref_name=f"Reference: {ref_name}", src_name=f"Source: {src_name}",
+        pixel_units=pixel_units,
+    )
+    if verbose:
+        print(f"  Error report: {report_fn}")
+        print(f"  Map view:     {mapview_fn}")
+
+
+# ═══════════════════════════════════════════════════════════════
+# Pixel-unit match points (Level-1B scenes without a CRS)
+# ═══════════════════════════════════════════════════════════════
+# image_align cannot write its GeoPackage without a georeference, so for Level-1B
+# the dx/dy measurements are taken from what ASP already wrote (the clean match
+# file, or the disparity map) and stored in the same layout, in pixel units.
+
+def _write_pixel_gpkg(output_gpkg, ref_col, ref_row, src_col, src_row, **extra) -> None:
+    """Write match points in pixel units (x = column, y = row, no CRS)."""
+    import geopandas as gpd
+
+    dx, dy = src_col - ref_col, src_row - ref_row
+    gdf = gpd.GeoDataFrame(
+        {
+            "ref_x": ref_col, "ref_y": ref_row, "src_x": src_col, "src_y": src_row,
+            "dx": dx, "dy": dy,
+            "ref_col": ref_col, "ref_row": ref_row, "src_col": src_col, "src_row": src_row,
+            **extra,
+        },
+        geometry=gpd.points_from_xy(src_col, src_row),
+    )
+    gdf.to_file(output_gpkg, layer="match_points", driver="GPKG")
+
+
+def _read_match_file(match_fn: str):
+    """Read an ASP binary .match file; return left and right (col, row) arrays."""
+    import numpy as np
+
+    def read_ip(f):
+        x, y = np.frombuffer(f.read(8), dtype=np.float32)
+        f.read(8 + 12 + 1 + 8)  # xi, yi; orientation, scale, interest; polarity; octave, scale_lvl
+        ndesc, = np.frombuffer(f.read(8), dtype=np.uint64)
+        f.read(int(ndesc) * 4)
+        return x, y
+
+    with open(match_fn, "rb") as f:
+        n1, n2 = np.frombuffer(f.read(16), dtype=np.uint64)
+        left = np.array([read_ip(f) for _ in range(int(n1))], dtype=float).reshape(-1, 2)
+        right = np.array([read_ip(f) for _ in range(int(n2))], dtype=float).reshape(-1, 2)
+    return left, right
+
+
+def _disparity_to_pixel_gpkg(disparity_fn, lr_diff_fn, output_gpkg, num_samples=30000, seed=0) -> None:
+    """Sample valid pixels of a parallel_stereo F.tif (dx, dy, valid) into pixel-unit matches."""
+    import numpy as np
+
+    with rasterio.open(disparity_fn) as src:
+        valid = src.read(3) > 0
+        rows, cols = np.nonzero(valid)
+        if len(rows) > num_samples:
+            pick = np.random.default_rng(seed).choice(len(rows), num_samples, replace=False)
+            rows, cols = rows[pick], cols[pick]
+        ddx = src.read(1)[rows, cols].astype(float)
+        ddy = src.read(2)[rows, cols].astype(float)
+    extra = {}
+    if os.path.exists(lr_diff_fn):
+        with rasterio.open(lr_diff_fn) as src:
+            lr = src.read(1)[rows, cols].astype(float)
+            if src.nodata is not None:
+                lr[lr == src.nodata] = np.nan
+        extra["sigma"] = lr
+    ref_col, ref_row = cols.astype(float), rows.astype(float)
+    _write_pixel_gpkg(output_gpkg, ref_col, ref_row, ref_col + ddx, ref_row + ddy, **extra)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -262,6 +467,7 @@ def _run_sparse_ip(
     outprefix: str,
     output_gpkg: str,
     ip_detect_method: int,
+    pixel_only: bool,
     overwrite: bool,
     verbose: bool,
 ) -> None:
@@ -290,20 +496,29 @@ def _run_sparse_ip(
         "--ip-per-image", "0",
         "--matches-per-tile", "100",
         "--individually-normalize",
-        "--match-points-geopackage", output_gpkg,
     ]
+    if pixel_only:
+        # image_align needs an output; without a georeference it cannot be the GeoPackage,
+        # so write the source aligned onto the reference instead.
+        cmd += ["-o", f"{outprefix}-aligned.tif"]
+    else:
+        cmd += ["--match-points-geopackage", output_gpkg]
 
     _run_cmd(cmd, msg="Sparse IP matching: image_align")
 
-    # Rename ASP output to desired gpkg name
-    asp_gpkg = f"{outprefix}-dm.gpkg"
-    if os.path.exists(asp_gpkg):
-        os.replace(asp_gpkg, output_gpkg)
-        if verbose:
+    if pixel_only:
+        left_name, right_name = Path(left).stem, Path(right).stem
+        match_fn = f"{outprefix}-{left_name}__{right_name}-clean.match"
+        if not os.path.exists(match_fn):
+            sys.exit(f"Expected match file not found: {match_fn}")
+        ref_px, src_px = _read_match_file(match_fn)
+        _write_pixel_gpkg(output_gpkg, ref_px[:, 0], ref_px[:, 1], src_px[:, 0], src_px[:, 1])
+
+    if verbose:
+        if os.path.exists(output_gpkg):
             print(f"\n  Sparse IP matches written to: {output_gpkg}")
-    else:
-        if verbose:
-            print(f"\n  Warning: expected output not found: {asp_gpkg}")
+        else:
+            print(f"\n  Warning: expected output not found: {output_gpkg}")
 
 # ═══════════════════════════════════════════════════════════════
 # Sparse disparity matching
@@ -314,7 +529,8 @@ def _run_sparse_disp(
     right: str,
     outprefix: str,
     output_gpkg: str,
-    uncertainty_mode: int,
+    metric: str,
+    search_range: int,
     overwrite: bool,
     verbose: bool,
 ) -> None:
@@ -341,9 +557,11 @@ def _run_sparse_disp(
         "--coarse", "100",
         "--fine", "100",
         "--subpixel-mode", "1",
-        "--uncertainty-mode", str(uncertainty_mode),
+        "--metric", metric,
         "--save-match-file",
         "--match-points-geopackage", output_gpkg,
+        "-x", str(search_range),
+        "-y", str(search_range),
     ]
 
     _run_cmd(cmd, msg="Sparse disparity matching: sparse_disp")
@@ -365,6 +583,7 @@ def _run_dense_disp(
     right: str,
     outprefix: str,
     output_gpkg: str,
+    pixel_only: bool,
     overwrite: bool,
     verbose: bool,
 ) -> None:
@@ -390,12 +609,12 @@ def _run_dense_disp(
             left,
             right,
             outprefix,
-            #"--stereo-algorithm", "asp_mgm",
-            "--stereo-algorithm", "asp_bm",
-            "--cost-mode", "2",
+            "--stereo-algorithm", "asp_mgm",
+            #"--stereo-algorithm", "asp_bm",
+            "--cost-mode", "4",
             "--corr-seed-mode", "0",
             "--corr-search", "-30", "-30", "30", "30",
-            "--subpixel-mode", "1",
+            "--subpixel-mode", "9",
             "--save-left-right-disparity-difference", 
             "--individually-normalize",
         ]
@@ -413,6 +632,16 @@ def _run_dense_disp(
                 f"Disparity map not found: {disparity_fn}\n"
                 "Dense correlation may have failed."
             )
+
+        if pixel_only:
+            if verbose:
+                print("\n══════════════════════════════════════════════════")
+                print("  Sampling dense matches from the disparity map (pixel units)")
+                print("══════════════════════════════════════════════════")
+            _disparity_to_pixel_gpkg(disparity_fn, disp_agreement_fn, output_gpkg)
+            if verbose:
+                print(f"\n  Dense matches written to: {output_gpkg}")
+            return
 
         if verbose:
             print("\n══════════════════════════════════════════════════")

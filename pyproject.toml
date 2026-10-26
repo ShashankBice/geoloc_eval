@@ -10,7 +10,16 @@ dependencies = [
   "numpy",
   "pyproj",
   "shapely",
-  "scipy",]
+  "scipy",
+  "rasterio",
+  "xarray",
+  "matplotlib",
+  "matplotlib-scalebar",
+  "gdal",
+  "pandas",
+  "geopandas",
+  "pyogrio",
+]
 
 [build-system]
 build-backend = "hatchling.build"
@@ -33,6 +42,14 @@ pyproj = ">=3.6,<4"
 shapely = ">=2,<3"
 rasterio = ">=1.3,<2"
 scipy = ">=1.11"
+xarray = "*"
+matplotlib = ">=3.8"
+matplotlib-scalebar = "*"
+gdal = ">=3.8"
+# reading match-point GeoPackages (--visualize, analysis scripts)
+pandas = "*"
+geopandas = "*"
+pyogrio = "*"
 #stereo-pipeline = "==3.7.0"
 
 #[tool.pixi.package.host-dependencies]
