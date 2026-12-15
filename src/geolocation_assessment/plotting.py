@@ -227,7 +227,7 @@ def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None):
       sparse_disp: 'quality' column, the correlation peak (large = good)
       dense_disp : left-right disparity difference (px, small = good) sampled from
                    the parallel_stereo L-R-disp-diff raster at each match
-      otherwise  : 'sigma' column if present (small = good)
+      otherwise  : 'sigma' column if present, as written by image_align (meaning depends on the mode)
     """
     if "quality" in gdf:
         return gdf["quality"].values, "viridis", "Correlation peak (quality, large = good)", (0, 1)
@@ -242,7 +242,7 @@ def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None):
         return arr[rows, cols], "inferno", "L-R disparity difference (px, small = good)", (0, 1)
     if "sigma" in gdf:
         vals = gdf["sigma"].values
-        return vals, "inferno", "sigma (small = good)", pltlib.get_clim(vals, (2, 98))
+        return vals, "inferno", "sigma column (image_align)", pltlib.get_clim(vals, (2, 98))
     return None
 
 
