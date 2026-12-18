@@ -12,13 +12,21 @@ pixi run setup    # installs the Python env + Ames Stereo Pipeline, then checks 
 ```
 
 **Ames Stereo Pipeline (ASP) setup**
-The software requires Ames Stereo Pipeline. You don't need to install it yourself: the first `pixi shell` or `pixi run` downloads the latest stable prebuilt ASP release from [GitHub](https://github.com/NeoGeographyToolkit/StereoPipeline/releases), or the newest daily build if the stable release does not run on your system (e.g. ASP 3.7.0 needs GLIBC 2.29, newer than RHEL 8) (about 0.7 GB, about 2 GB unpacked) into `.asp/` in the repo and adds its `bin` directory to `PATH`. Later runs reuse it.
-* If ASP is already on your `PATH` (for example, set in `~/.bashrc`), that copy is used and nothing is downloaded. Run `pixi run install-asp` to get a copy local to the repo instead.
-* `GEOLOC_ASP_DIR=/path/to/StereoPipeline-x.y.z` uses a specific ASP install.
-* `ASP_RELEASE=daily pixi run install-asp` gets the newest daily build; `ASP_RELEASE=3.6.0` gets a specific release; add `ASP_FORCE=1` to reinstall.
+The software requires Ames Stereo Pipeline. You don't need to install it yourself: the first `pixi shell` or `pixi run` installs the ASP build pinned in [`asp-pin.txt`](asp-pin.txt) (about 0.4-0.7 GB download, about 2 GB unpacked) into `.asp/` in the repo, checks its sha256 checksum, and adds its `bin` directory to `PATH`. Later runs reuse it.
+* The pinned build is currently the ASP **3.8.0 daily build of 2026-12-18**. ASP removes old daily builds, so unmodified copies of its Linux (x86_64) and macOS (arm64) tarballs are kept in this repo's [`asp-3.8.0-2026-12-18`](https://github.com/ShashankBice/geoloc_eval/releases/tag/asp-3.8.0-2026-12-18) release.
+* Every checkout runs the build its own `asp-pin.txt` names. If `.asp/` holds a different build, or another ASP is on your `PATH` (for example, set in `~/.bashrc`), activation switches to the pinned build and takes the other ASP off `PATH` for the session.
+* `GEOLOC_ASP_DIR=/path/to/StereoPipeline-x.y.z` uses a specific ASP install instead (results then no longer match the pin).
+* `ASP_FORCE=1 pixi run install-asp` downloads and unpacks the pinned build again.
 * `GEOLOC_ASP_AUTO_INSTALL=0` turns off the automatic download.
-* Prebuilt ASP is available for Linux (x86_64, aarch64) and macOS (arm64, x86_64).
-  
+
+**Updating the pinned ASP build**
+Do this only when a newer ASP changes something relevant to the workflow.
+1. Download the tarballs for the new build from the [ASP releases](https://github.com/NeoGeographyToolkit/StereoPipeline/releases) (`x86_64-Linux` and `arm64-OSX`) and check them against the sha256 digests GitHub lists for them.
+2. Upload them unmodified to a new release of this repo, e.g. `gh release create asp-<version>-<date> --prerelease --notes "..." StereoPipeline-*.tar.bz2`.
+3. Put the new sha256 and URL for each platform in `asp-pin.txt`, update the version line above, and commit.
+
+Without `asp-pin.txt`, `scripts/install_asp.sh` follows the ASP GitHub releases instead: `ASP_RELEASE=latest` (default, the daily build), `stable` (newest numbered release) or a tag such as `3.6.0`.
+
 **Steps for using the package**
 * Go to the local geolocation_assessment directory each time a new shell is loaded and run `pixi shell`
 * The package is ready to be used, and feel free to change directory to go to where the data exists.

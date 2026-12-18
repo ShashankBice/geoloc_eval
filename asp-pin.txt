@@ -1,0 +1,12 @@
+# Ames Stereo Pipeline (ASP) build used by geolocation_assessment.
+#
+# scripts/install_asp.sh installs the line for this machine's platform into
+# .asp/, checks its sha256, and every `pixi shell` / `pixi run` uses it.
+# The tarballs are unmodified copies of the ASP daily build 2026-12-18
+# (https://github.com/NeoGeographyToolkit/StereoPipeline, Apache-2.0), kept as
+# a release of this repo because ASP removes old daily builds.
+# To move to another build, see "Updating the pinned ASP build" in README.md.
+#
+# platform     sha256                                                            url
+x86_64-Linux   21d0bbc21b7547a5b4c541061a32cb7e6951581b4d4892500b797de2c91de13d  https://github.com/ShashankBice/geoloc_eval/releases/download/asp-3.8.0-2026-12-18/StereoPipeline-3.8.0-2026-12-18-x86_64-Linux.tar.bz2
+arm64-OSX      04c364fb9f9f0f0564dfc56e367073cccf36a22201caf9ca63e34fa2e7b84455  https://github.com/ShashankBice/geoloc_eval/releases/download/asp-3.8.0-2026-12-18/StereoPipeline-3.8.0-2026-12-18-arm64-OSX.tar.bz2
