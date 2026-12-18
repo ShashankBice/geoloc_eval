@@ -55,5 +55,14 @@ pyogrio = "*"
 #[tool.pixi.package.host-dependencies]
 #hatchling = "*"
 
+# Ames Stereo Pipeline: prebuilt GitHub tarball, unpacked into .asp/ and put on
+# PATH by the activation script (auto-installed on first `pixi shell`/`pixi run`).
+[tool.pixi.activation]
+scripts = ["scripts/activate_asp.sh"]
+
+[tool.pixi.tasks]
+install-asp = { cmd = "bash scripts/install_asp.sh", description = "Download the latest stable ASP release into .asp/ (ASP_RELEASE=daily|X.Y.Z, ASP_FORCE=1)" }
+setup = { cmd = "stereo --version", depends-on = ["install-asp"], description = "Install ASP and check it runs" }
+
 [tool.pixi.pypi-dependencies]
 geolocation_assessment = { path = ".", editable = true }

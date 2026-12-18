@@ -4,14 +4,20 @@ Determine geolocation accuracy of an orthoimage against a known reference using 
 For installing the package, we use the pixi software. It can be installed using the command: `curl -fsSL https://pixi.sh/install.sh | sh`
 
 
-**Ames Stereo Pipeline Setup**
-* The software requires Ames Stereo Pipeline to be installed. The easiest way to do that is to get the Ames Stereo Pipeline pre-compiled executable, and add the path to it's bin directory in the bashrc file, so that the corresponding exectuables can be called from this program.
-
-  
 **Steps for installing and using the package**
-* git clone https://github.com/ShashankBice/geolocation_assessment.git
-* cd geolocation_assessment
-* pixi install
+```bash
+git clone https://github.com/ShashankBice/geolocation_assessment.git
+cd geolocation_assessment
+pixi run setup    # installs the Python env + Ames Stereo Pipeline, then checks `stereo --version`
+```
+
+**Ames Stereo Pipeline (ASP) setup**
+The software requires Ames Stereo Pipeline. You don't need to install it yourself: the first `pixi shell` or `pixi run` downloads the latest stable prebuilt ASP release from [GitHub](https://github.com/NeoGeographyToolkit/StereoPipeline/releases), or the newest daily build if the stable release does not run on your system (e.g. ASP 3.7.0 needs GLIBC 2.29, newer than RHEL 8) (about 0.7 GB, about 2 GB unpacked) into `.asp/` in the repo and adds its `bin` directory to `PATH`. Later runs reuse it.
+* If ASP is already on your `PATH` (for example, set in `~/.bashrc`), that copy is used and nothing is downloaded. Run `pixi run install-asp` to get a copy local to the repo instead.
+* `GEOLOC_ASP_DIR=/path/to/StereoPipeline-x.y.z` uses a specific ASP install.
+* `ASP_RELEASE=daily pixi run install-asp` gets the newest daily build; `ASP_RELEASE=3.6.0` gets a specific release; add `ASP_FORCE=1` to reinstall.
+* `GEOLOC_ASP_AUTO_INSTALL=0` turns off the automatic download.
+* Prebuilt ASP is available for Linux (x86_64, aarch64) and macOS (arm64, x86_64).
   
 **Steps for using the package**
 * Go to the local geolocation_assessment directory each time a new shell is loaded and run `pixi shell`
