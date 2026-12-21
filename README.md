@@ -1,5 +1,17 @@
 # geolocation_assessment
-Determine geolocation accuracy of an orthoimage against a known reference using the Ames Stereo Pipeline matching functionalities
+Determine geolocation accuracy of an orthoimage against a known reference using the Ames Stereo Pipeline matching functionalities.
+
+Currently, the software mathces features between a reference image and source image using three approaches: a) interest point matching using descriptor information (e.g., SIFT, SURF), b) area-based correlation at sparse set of points but at full image resolution, c) area-based dense image correlation for the entire image at full resolution. 
+
+<Figure here with caption>
+
+The program outputs a geopackage file, with georeferenced locations of match points on the grid of the reference image, and the measured offsets from that location in the source image in both dx (E-W) and dy (N-S) directions. When the dense image correlation is performed, the geotiff of the offset grid is also saved as a three-band raster, with the first two bands representing the geolocation offset grids in the E-W and N-S dirrections.
+
+The geopackage matchfile can be read in the GIS software of choice (e.g., geopandas/python, ARCGIS/QGIS) for evaluation as per user needs. We also provide standardized plots showing the radial error distrution with statistics (Figure x)  and map-view distribution of offsets and the matching uncertainty (Figure y).
+
+We are currently developing several metrics to measure the confidence of our match points. Currently we have four metrics which can be used with the sparse_disp options. We are actively researching the pros and cons of the different metrics, and exploring additional matching and confidence metrics. We will provide more user guidance on the conclusion of these experiments. We will also extend the most useful confidence metrics from sparse_disp to dense_disp on the conclusion of the experiments.
+
+
 ## Install instruction
 For installing the package, we use the pixi software. It can be installed using the command: `curl -fsSL https://pixi.sh/install.sh | sh`
 
@@ -56,3 +68,13 @@ Assess horizontal geolocation accuracy between a source and reference image.
 │    OVERWRITE --overwrite                Overwrite existing output files. [default: False]                                                │
 │    VERBOSE --verbose                    Print detailed progress information. [default: True]                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## Development notes
+* This project is under active development. We do not claim to replace existing softwares for geolocation assessment, rather, consider this to be a complementary approach to exising approaches. Our vision is that the complementary nature of approaches will enable us to verify results from multiple approaches, and extend the methods to where one approach might perform better than the other. As such, we have adapted and kept our primary plotting routines very similar to KARIOS, so that users can compare the results from the two softwares intuitively.
+
+## Credits & Acknowledgements
+This software is built upon trusted Ames Stereo Pipeline software, and all general purpose changes are committed directly to the main Ames Stereo Pipeline repsitory. The image processing functions are modernized versions (e.g., using rioxarray/rasterio/geopandas instead of direct gdal/ogr options) of [pygeotools](https://github.com/dshean/pygeotools) software developed by [David Shean](https://github.com/dshean).
+
+Funding for this effort is provided by the NASA Sustainable Land Imaging - Commercial Project.
+
