@@ -16,7 +16,7 @@ The software matches features between a reference image and a source image in on
 | `sparse_disp` | Area-based correlation at a sparse set of points, but full image resolution | `sparse_disp` |
 | `dense_disp` | Area-based dense correlation (MGM) over the whole image, at full resolution | `parallel_stereo` |
  
-![alt text](image.png)
+![Radial offsets between two Planet SuperDove bands from the three matching modes](docs/figure1_method_comparison.png)
 Figure 1: Geolocation offset (radial) between two Planet SuperDove bands (blue to green) using the three matching options over the Railroad Valley Playa. Left) Sparse interest point matching, middle) full scale image correlation but at a sparse set of points, right) full scale dense image correlation. Note that sparse_disp is a great compromise between for speed and accuracy, and is the alogirthm of choice for our software. None of the matches were filtered for this demonstration using the match confidence metric to keep the results comparable. The spurious matches over the low-texture Playa can be effectively filtered using the match confidence metric in the sparse_disp results.
 
 ## Outputs
@@ -25,6 +25,12 @@ Figure 1: Geolocation offset (radial) between two Planet SuperDove bands (blue t
 - **Figures (with `--visualize`):** two standard figures written next to the match points:
   - an error report (`REF__SRC_MODE_error_report.png`): circular error plot, `dx`/`dy` histograms and statistics (Figure 2)
   - a map view (`REF__SRC_MODE_mapview.png`): the reference and source images, with matches colored by radial offset and by match quality (Figure 3)
+
+![Error report for the sparse_disp matches](docs/figure2_error_report.png)
+Figure 2: Error report for the `sparse_disp` matches in Figure 1, keeping only matches with `quality` (correlation peak) of at least 0.5 (5,468 of 6,607 matches).
+
+![Map view of the sparse_disp matches](docs/figure3_mapview.png)
+Figure 3: Map view of the same filtered matches. Top: reference (blue) and source (green) bands. Bottom: matches colored by radial offset (left) and by match quality (right).
 
 The GeoPackage can be opened in any GIS software (e.g., geopandas in Python, ArcGIS, QGIS) for further analysis.
 
