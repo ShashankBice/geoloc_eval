@@ -5,12 +5,12 @@ don't need any of this: see "Ames Stereo Pipeline (ASP) setup" in the README.
 
 ## How the pin works
 
-* We run every result on **one pinned ASP build**, currently the ASP 3.8.0
-  daily build of 2026-12-18, until a newer ASP changes something relevant to
+* We run every result on **one pinned ASP build**, currently the ASP 3.9.0-alpha
+  daily build of 2026-12-23, until a newer ASP changes something relevant to
   our workflow.
 * ASP deletes old daily builds from its GitHub releases. So we keep unmodified
   copies of the tarballs as a **prerelease of this repo**:
-  [`asp-3.8.0-2026-12-18`](https://github.com/ShashankBice/geoloc_eval/releases/tag/asp-3.8.0-2026-12-18).
+  [`asp-3.9.0-alpha-2026-12-23`](https://github.com/ShashankBice/geoloc_eval/releases/tag/asp-3.9.0-alpha-2026-12-23).
   It is marked as a prerelease so it doesn't look like a release of
   geolocation_assessment. ASP is Apache-2.0, so redistributing the unmodified
   tarballs is fine (license and notices are inside them).
@@ -39,7 +39,7 @@ Do this only when a newer ASP changes something relevant to the workflow.
    against the sha256 digests GitHub publishes:
 
    ```bash
-   TAG=2026-12-18-daily-build   # the ASP release
+   TAG=2026-12-23-daily-build   # the ASP release
    curl -fsSL https://api.github.com/repos/NeoGeographyToolkit/StereoPipeline/releases/tags/$TAG \
      | grep -E '"(name|digest)"' | grep -A1 -E 'x86_64-Linux|arm64-OSX'
    sha256sum StereoPipeline-*.tar.bz2

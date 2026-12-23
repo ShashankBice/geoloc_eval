@@ -24,7 +24,7 @@ pixi run setup    # installs the Python env + Ames Stereo Pipeline, then checks 
 ```
 
 **Ames Stereo Pipeline (ASP) setup**
-The software requires Ames Stereo Pipeline, currently **ASP 3.8.0 (daily build of 2026-12-18)**. You don't need to install it yourself: the first `pixi shell` or `pixi run` downloads it (about 0.4-0.7 GB, about 2 GB unpacked) into `.asp/` in the repo and adds it to `PATH`. Later runs reuse it. Prebuilt ASP is available for Linux (x86_64) and macOS (Apple silicon).
+The software requires Ames Stereo Pipeline, currently **ASP 3.9.0-alpha (daily build of 2026-12-23)**. You don't need to install it yourself: the first `pixi shell` or `pixi run` downloads it (about 0.4-0.7 GB, about 2 GB unpacked) into `.asp/` in the repo and adds it to `PATH`. Later runs reuse it. Prebuilt ASP is available for Linux (x86_64) and macOS (Apple silicon).
 * Inside `pixi shell` / `pixi run`, this ASP is always the one used, even if you have another ASP on your `PATH` (for example, set in `~/.bashrc`).
 * `GEOLOC_ASP_DIR=/path/to/StereoPipeline-x.y.z` uses a different ASP install instead; results may then differ from the supported version.
 * `ASP_FORCE=1 pixi run install-asp` downloads and unpacks it again, e.g. if `.asp/` got damaged.

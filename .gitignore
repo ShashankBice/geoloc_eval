@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Ames Stereo Pipeline installed by scripts/install_asp.sh
+.asp/
