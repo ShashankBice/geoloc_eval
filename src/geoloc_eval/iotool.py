@@ -155,7 +155,8 @@ def fn_getda_sub(
     ys = np.array([new_transform.f + (row + 0.5) * new_transform.e for row in range(out_nl)])
 
     da = xr.DataArray(data, dims=["y", "x"], coords={"y": ys, "x": xs})
-    da = da.rio.write_crs(src_crs)
+    if src_crs is not None:  # Level-1B images have no CRS
+        da = da.rio.write_crs(src_crs)
     da = da.rio.write_transform(new_transform)
 
     if ndv is not None:

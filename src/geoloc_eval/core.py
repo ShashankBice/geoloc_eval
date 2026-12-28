@@ -23,7 +23,7 @@ import rioxarray  # noqa: F401
 from pyproj import CRS
 
 from .warptool import memwarp_multi_fn
-from .iotool import write_raster, fn_check
+from .iotool import write_raster, fn_check, fn_getda, fn_getda_multi
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -454,21 +454,16 @@ def _disparity_to_pixel_gpkg(disparity_fn, lr_diff_fn, output_gpkg, num_samples=
     """Sample valid pixels of a parallel_stereo F.tif (dx, dy, valid) into pixel-unit matches."""
     import numpy as np
 
-    with rasterio.open(disparity_fn) as src:
-        valid = src.read(3) > 0
-        rows, cols = np.nonzero(valid)
-        if len(rows) > num_samples:
-            pick = np.random.default_rng(seed).choice(len(rows), num_samples, replace=False)
-            rows, cols = rows[pick], cols[pick]
-        ddx = src.read(1)[rows, cols].astype(float)
-        ddy = src.read(2)[rows, cols].astype(float)
+    disparity = fn_getda_multi(disparity_fn, masked=False)
+    rows, cols = np.nonzero(disparity.sel(band=3).values > 0)
+    if len(rows) > num_samples:
+        pick = np.random.default_rng(seed).choice(len(rows), num_samples, replace=False)
+        rows, cols = rows[pick], cols[pick]
+    ddx = disparity.sel(band=1).values[rows, cols].astype(float)
+    ddy = disparity.sel(band=2).values[rows, cols].astype(float)
     extra = {}
     if os.path.exists(lr_diff_fn):
-        with rasterio.open(lr_diff_fn) as src:
-            lr = src.read(1)[rows, cols].astype(float)
-            if src.nodata is not None:
-                lr[lr == src.nodata] = np.nan
-        extra["sigma"] = lr
+        extra["sigma"] = fn_getda(lr_diff_fn).values[rows, cols].astype(float)
     ref_col, ref_row = cols.astype(float), rows.astype(float)
     _write_pixel_gpkg(output_gpkg, ref_col, ref_row, ref_col + ddx, ref_row + ddy, **extra)
 

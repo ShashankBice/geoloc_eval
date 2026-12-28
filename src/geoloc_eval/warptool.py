@@ -6,12 +6,14 @@ Co-registers multiple rasters to a common grid (CRS, resolution, extent) in memo
 """
 
 import numpy as np
-import rioxarray
+import rioxarray  # noqa: F401
 import xarray as xr
 from pyproj import CRS
 from shapely.geometry import box
 from shapely.ops import unary_union
 from rasterio.enums import Resampling
+
+from .iotool import fn_getda_multi
 
 
 # ──────────────────────────────────────────────
@@ -269,7 +271,7 @@ def memwarp_multi_fn(
     list of xr.DataArray  – all on the same grid
     """
     # 1. Open -----------------------------------------------------------
-    da_list = [rioxarray.open_rasterio(fn) for fn in src_fn_list]
+    da_list = [fn_getda_multi(fn, masked=False) for fn in src_fn_list]
 
     # 2. Parse targets --------------------------------------------------
     target_crs = parse_t_srs(t_srs, da_list)

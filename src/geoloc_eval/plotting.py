@@ -25,7 +25,7 @@ from scipy.interpolate import interpn
 from scipy.stats import gaussian_kde
 
 from . import pltlib
-from .iotool import fn_getda_sub
+from .iotool import fn_getda, fn_getda_sub
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -247,11 +247,7 @@ def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None, metric: Optional[s
     if "quality" in gdf:
         return gdf["quality"].values, "viridis", "Correlation peak (quality, large = good)", (0, 1)
     if lr_disp_diff_fn and os.path.exists(lr_disp_diff_fn):
-        import rasterio
-        with rasterio.open(lr_disp_diff_fn) as src:
-            arr = src.read(1).astype(float)
-            if src.nodata is not None:
-                arr[arr == src.nodata] = np.nan
+        arr = fn_getda(lr_disp_diff_fn).values.astype(float)
         rows = np.clip(np.round(gdf["ref_row"].values).astype(int), 0, arr.shape[0] - 1)
         cols = np.clip(np.round(gdf["ref_col"].values).astype(int), 0, arr.shape[1] - 1)
         return arr[rows, cols], "copper_r", "L-R disparity difference (px, small = good)", (0, 1)
@@ -259,18 +255,6 @@ def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None, metric: Optional[s
         vals = gdf["sigma"].values
         return vals, "copper_r", "sigma column (image_align)", pltlib.get_clim(vals, (2, 98))
     return None
-
-
-def _read_sub_pixels(fn: str, maxdim: int = 1500):
-    """Subsampled band as a float array (nodata -> NaN) and the subsampling factor."""
-    import rasterio
-    with rasterio.open(fn) as src:
-        scale = max(1.0, max(src.width, src.height) / maxdim)
-        shape = (int(round(src.height / scale)), int(round(src.width / scale)))
-        arr = src.read(1, out_shape=shape).astype(float)
-        if src.nodata is not None:
-            arr[arr == src.nodata] = np.nan
-    return arr, src.width / shape[1]
 
 
 # Grey levels (0 = black, 1 = white) of the basemap under the match points: a narrow
@@ -320,12 +304,11 @@ def map_view(ref_fn: str, src_fn: str, gdf, out_fn: str, title: str = "",
     pixel_units draws Level-1B images in pixel space (no CRS, no scalebar).
     """
     xy_scale = None
+    ref = fn_getda_sub(ref_fn, maxdim=1500)
+    src = fn_getda_sub(src_fn, maxdim=1500)
     if pixel_units:
-        ref, xy_scale = _read_sub_pixels(ref_fn)
-        src, _ = _read_sub_pixels(src_fn)
-    else:
-        ref = fn_getda_sub(ref_fn, maxdim=1500)
-        src = fn_getda_sub(src_fn, maxdim=1500)
+        xy_scale = fn_getda(ref_fn).sizes["x"] / ref.sizes["x"]
+        ref, src = ref.values, src.values  # plain arrays are drawn in pixel space
     unit = "px" if pixel_units else "m"
     radial = np.hypot(gdf["dx"].values, gdf["dy"].values)
     if radial_clim is None:
