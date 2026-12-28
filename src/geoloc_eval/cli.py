@@ -4,14 +4,14 @@ A CLI following https://packaging.python.org/en/latest/guides/creating-command-l
 
 import cyclopts
 
-from .core import geolocation_assessment
+from .core import geoloc_eval
 
 
 app = cyclopts.App(
-    name="geolocation-assessment",
+    name="geoloc-eval",
     help="Assess horizontal geolocation accuracy between a source and reference image.",
 )
-app.default()(geolocation_assessment)
+app.default()(geoloc_eval)
 
 
 if __name__ == "__main__":

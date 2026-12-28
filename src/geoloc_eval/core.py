@@ -1,6 +1,6 @@
 #! /usr/bin/env python
 """
-geolocation_assessment — Assess horizontal geolocation accuracy between
+geoloc_eval — Assess horizontal geolocation accuracy between
 a source and reference image using ASP's image_align, sparse_disp, and parallel_stereo.
 
 Supports three matching modes:
@@ -128,10 +128,10 @@ def _get_prefix(fn: str) -> str:
 # Main function
 # ═══════════════════════════════════════════════════════════════
 
-def geolocation_assessment(
+def geoloc_eval(
     reference: str,
     source: str,
-    output: str = "/tmp/geolocation_assessment",
+    output: str = "/tmp/geoloc_eval",
     mode: Literal["sparse_ip", "sparse_disp", "dense_disp"] = "sparse_ip",
     ip_detect_method: Literal[0, 1] = 1,
     metric: Literal["parabola_curvature", "cramer_rao", "peak_ratio", "snr"] = "cramer_rao",

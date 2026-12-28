@@ -5080,7 +5080,7 @@ packages:
   size: 433413
   timestamp: 1764777166076
 - pypi: ./
-  name: geolocation-assessment
+  name: geoloc-eval
   requires_dist:
   - cyclopts
   - rioxarray

@@ -19,7 +19,7 @@ _geoloc_asp=""
 
 _geoloc_say() {
   # pixi hides activation-script output; write to the terminal if there is one.
-  { echo "[geolocation_assessment] $*" >/dev/tty; } 2>/dev/null || echo "[geolocation_assessment] $*" >&2
+  { echo "[geoloc_eval] $*" >/dev/tty; } 2>/dev/null || echo "[geoloc_eval] $*" >&2
 }
 
 if [ -n "${GEOLOC_ASP_DIR:-}" ] && [ "${GEOLOC_ASP_DIR}" != "${_geoloc_root}/.asp/current" ]; then
@@ -55,7 +55,7 @@ if [ -n "${_geoloc_asp}" ]; then
   _geoloc_ifs="${IFS}"; IFS=:
   for _geoloc_d in ${PATH}; do
     if [ -x "${_geoloc_d}/parallel_stereo" ] && [ "${_geoloc_d}" != "${_geoloc_asp}/bin" ]; then
-      echo "[geolocation_assessment] Removed another ASP from PATH: ${_geoloc_d}" >&2
+      echo "[geoloc_eval] Removed another ASP from PATH: ${_geoloc_d}" >&2
       continue
     fi
     _geoloc_path="${_geoloc_path:+${_geoloc_path}:}${_geoloc_d}"

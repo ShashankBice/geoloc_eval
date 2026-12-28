@@ -1,4 +1,4 @@
-# Ames Stereo Pipeline (ASP) build used by geolocation_assessment.
+# Ames Stereo Pipeline (ASP) build used by geoloc_eval.
 #
 # scripts/install_asp.sh installs the line for this machine's platform into
 # .asp/, checks its sha256, and every `pixi shell` / `pixi run` uses it.

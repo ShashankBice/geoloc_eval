@@ -1,6 +1,6 @@
 #! /usr/bin/env python
 """
-plotting — diagnostic figures for geolocation_assessment match points.
+plotting — diagnostic figures for geoloc_eval match points.
 
   error_report : KARIOS-style circular error plot (dx/dy scatter coloured by
                  point density, CE90 circle, dx/dy histograms, statistics box)

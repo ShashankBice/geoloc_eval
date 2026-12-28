@@ -1,6 +1,6 @@
 # ASP management (maintainer notes)
 
-How geolocation_assessment pins and ships Ames Stereo Pipeline (ASP). End users
+How geoloc_eval pins and ships Ames Stereo Pipeline (ASP). End users
 don't need any of this: see "Ames Stereo Pipeline (ASP) setup" in the README.
 
 ## How the pin works
@@ -12,7 +12,7 @@ don't need any of this: see "Ames Stereo Pipeline (ASP) setup" in the README.
   copies of the tarballs as a **prerelease of this repo**:
   [`asp-3.9.0-alpha-2026-12-23`](https://github.com/ShashankBice/geoloc_eval/releases/tag/asp-3.9.0-alpha-2026-12-23).
   It is marked as a prerelease so it doesn't look like a release of
-  geolocation_assessment. ASP is Apache-2.0, so redistributing the unmodified
+  geoloc_eval. ASP is Apache-2.0, so redistributing the unmodified
   tarballs is fine (license and notices are inside them).
 * [`asp-pin.txt`](../asp-pin.txt) lists, per platform, the tarball's sha256 and
   its URL in that release. Only `x86_64-Linux` and `arm64-OSX` are pinned,

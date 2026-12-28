@@ -1,5 +1,5 @@
 [project]
-name = "geolocation_assessment"
+name = "geoloc_eval"
 version = "0.1.0"
 description = "Assess horizontal geolocation accuracy between a source and reference image using ASP tools"
 requires-python = ">=3.10"
@@ -26,7 +26,7 @@ build-backend = "hatchling.build"
 requires = ["hatchling"]
 
 [project.scripts]
-geolocation-assessment = "geolocation_assessment.cli:app"
+geoloc-eval = "geoloc_eval.cli:app"
 
 [tool.pixi.workspace]
 #channels = ["nasa-ames-stereo-pipeline","usgs-astrogeology","conda-forge"]
@@ -65,4 +65,4 @@ install-asp = { cmd = "bash scripts/install_asp.sh", description = "Install the 
 setup = { cmd = "stereo --version", depends-on = ["install-asp"], description = "Install ASP and check it runs" }
 
 [tool.pixi.pypi-dependencies]
-geolocation_assessment = { path = ".", editable = true }
+geoloc_eval = { path = ".", editable = true }

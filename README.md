@@ -91,20 +91,20 @@ The package is then ready to use, and you can change to the directory where your
 
 Geolocation of an ortho against a reference image:
 ```bash
-geolocation-assessment reference.tif source.tif --mode sparse_disp --output results --visualize
+geoloc-eval reference.tif source.tif --mode sparse_disp --output results --visualize
 ```
 
 Band-to-band registration within one multispectral image (here band 2 vs band 4); extract each band to its own file first:
 ```bash
 gdal_translate -b 2 scene.tif band2.tif
 gdal_translate -b 4 scene.tif band4.tif
-geolocation-assessment band2.tif band4.tif --mode sparse_disp --output b2_b4 --visualize
+geoloc-eval band2.tif band4.tif --mode sparse_disp --output b2_b4 --visualize
 ```
 
 ### Runtime options 
 ```console
-geolocation-assessment --help
-Usage: geolocation-assessment REFERENCE SOURCE [ARGS]
+geoloc-eval --help
+Usage: geoloc-eval REFERENCE SOURCE [ARGS]
 
 Assess horizontal geolocation accuracy between a source and reference image.
 
@@ -115,7 +115,7 @@ Assess horizontal geolocation accuracy between a source and reference image.
 ╭─ Parameters ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ *  REFERENCE --reference                Path to the reference raster image. [required]                                                   │
 │ *  SOURCE --source                      Path to the source raster image. [required]                                                      │
-│    OUTPUT --output                      Path to the output directory for results. [default: /tmp/geolocation_assessment]                 │
+│    OUTPUT --output                      Path to the output directory for results. [default: /tmp/geoloc_eval]                            │
 │    MODE --mode                          Matching mode:                                                                                   │
 │                                                                                                                                          │
 │                                          • 'sparse_ip': sparse interest-point matching via image_align.                                  │
