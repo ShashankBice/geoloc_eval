@@ -19,6 +19,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 from scipy.interpolate import interpn
 from scipy.stats import gaussian_kde
@@ -219,12 +220,12 @@ def error_report(gdf, out_fn: str, title: str = "", cmap: str = "inferno",
 # Map view
 # ═══════════════════════════════════════════════════════════════
 
-# sparse_disp --metric: label, colormap (viridis: large = good, inferno: small = good)
+# sparse_disp --metric: label, colormap. Black is always a weak match, pale copper a strong one.
 METRICS = {
-    "cramer_rao": ("cramer_rao (small = good)", "inferno"),
-    "parabola_curvature": ("parabola_curvature (small = good)", "inferno"),
-    "peak_ratio": ("peak_ratio (small = good)", "inferno"),
-    "snr": ("snr (large = good)", "viridis"),
+    "cramer_rao": ("cramer_rao (small = good)", "copper_r"),
+    "parabola_curvature": ("parabola_curvature (small = good)", "copper_r"),
+    "peak_ratio": ("peak_ratio (small = good)", "copper_r"),
+    "snr": ("snr (large = good)", "copper"),
 }
 
 
@@ -253,10 +254,10 @@ def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None, metric: Optional[s
                 arr[arr == src.nodata] = np.nan
         rows = np.clip(np.round(gdf["ref_row"].values).astype(int), 0, arr.shape[0] - 1)
         cols = np.clip(np.round(gdf["ref_col"].values).astype(int), 0, arr.shape[1] - 1)
-        return arr[rows, cols], "inferno", "L-R disparity difference (px, small = good)", (0, 1)
+        return arr[rows, cols], "copper_r", "L-R disparity difference (px, small = good)", (0, 1)
     if "sigma" in gdf:
         vals = gdf["sigma"].values
-        return vals, "inferno", "sigma column (image_align)", pltlib.get_clim(vals, (2, 98))
+        return vals, "copper_r", "sigma column (image_align)", pltlib.get_clim(vals, (2, 98))
     return None
 
 
@@ -272,14 +273,28 @@ def _read_sub_pixels(fn: str, maxdim: int = 1500):
     return arr, src.width / shape[1]
 
 
+# Grey levels (0 = black, 1 = white) of the basemap under the match points: a narrow
+# middle range, so that both ends of the points' colormaps stand out from it.
+BASEMAP_GREY = (0.35, 0.65)
+RADIAL_CMAP = "YlOrRd"  # radial offset: pale yellow = small, dark red = large
+
+
+def _basemap_cmap():
+    """Grey colormap limited to BASEMAP_GREY, with nodata in white."""
+    cmap = LinearSegmentedColormap.from_list("basemap", [str(g) for g in BASEMAP_GREY])
+    cmap.set_bad("white", alpha=1)
+    return cmap
+
+
 def _points(ax, bg, gdf, values, cmap, label, clim, title, xy_scale=None):
     """
     Reference image in grey with the matches coloured by `values` on top.
     xy_scale: None for map coordinates; the subsampling factor for pixel-space images.
     """
     pltlib.iv(bg, ax=ax, cmap="gray", cbar=False, title=title)
+    ax.images[-1].set_cmap(_basemap_cmap())
     order = np.argsort(np.nan_to_num(values, nan=-np.inf))  # largest values drawn last
-    if cmap == "viridis":  # large = good: draw the worst (smallest) last
+    if cmap in ("viridis", "copper"):  # large = good: draw the worst (smallest) last
         order = order[::-1]
     x, y = gdf["ref_x"].values, gdf["ref_y"].values
     if xy_scale is not None:
@@ -319,7 +334,7 @@ def map_view(ref_fn: str, src_fn: str, gdf, out_fn: str, title: str = "",
     fig, axes = plt.subplots(2, 2, figsize=(16, 13 * ref.shape[0] / ref.shape[1] + 1.5))
     pltlib.iv(ref, ax=axes[0, 0], cmap="gray", label="DN", title=ref_name)
     pltlib.iv(src, ax=axes[0, 1], cmap="gray", label="DN", title=src_name)
-    _points(axes[1, 0], ref, gdf, radial, "inferno", f"Radial offset ({unit})\nstretch: {clim_label}",
+    _points(axes[1, 0], ref, gdf, radial, RADIAL_CMAP, f"Radial offset ({unit})\nstretch: {clim_label}",
             radial_clim, f"Radial offset, n = {len(gdf)}", xy_scale)
     if quality is not None:
         values, cmap, label, clim = quality
