@@ -152,10 +152,12 @@ Assess horizontal geolocation accuracy between a source and reference image.
 
 ## Development notes
 
+`geoloc_eval` is developed together with the [Ames Stereo Pipeline (ASP)](https://github.com/NeoGeographyToolkit/StereoPipeline), in collaboration with the NASA Ames team (Dr. Oleg Alexandrov et al.). We add new matching functions and algorithm updates directly to ASP. When an update is relevant to this package, we pin that ASP version here, update the package to use it, and make a new `geoloc_eval` release. Each release is therefore tied to the ASP version it was tested with.
+
 This project is under active development. It is not meant to replace existing geolocation assessment software, but to complement those. Comparing results from different approaches lets us verify them, and shows in which scenario one approach works better than another. For this reason, our main plots closely follow those of [KARIOS](https://github.com/telespazio-tim/karios), so that results from the two packages can be compared directly.
 
 ## Credits and acknowledgements
 
-This software is built on the Ames Stereo Pipeline. All general-purpose changes are committed directly to the main ASP repository. The image processing functions are modernized versions (using rioxarray, rasterio and geopandas instead of GDAL/OGR directly) of functions in [pygeotools](https://github.com/dshean/pygeotools), developed by [Dr. David Shean](https://github.com/dshean).
+The image processing functions are modernized versions (using rioxarray, rasterio and geopandas instead of GDAL/OGR directly) of functions in [pygeotools](https://github.com/dshean/pygeotools), developed by [Dr. David Shean](https://github.com/dshean).
 
 Funding for this work is provided by the NASA Sustainable Land Imaging – Commercial (SLI-C) project.
