@@ -5,7 +5,7 @@ plotting — diagnostic figures for geolocation_assessment match points.
   error_report : KARIOS-style circular error plot (dx/dy scatter coloured by
                  point density, CE90 circle, dx/dy histograms, statistics box)
   map_view     : reference | source images, and the matches coloured by radial
-                 offset and by per-match quality, drawn over the reference image
+                 offset and by per-match metric or quality, drawn over the reference image
 
 dx, dy are source minus reference in map units (metres for projected CRS), or
 in pixels (column, row; row positive down) for Level-1B scenes without a CRS.
@@ -219,16 +219,30 @@ def error_report(gdf, out_fn: str, title: str = "", cmap: str = "inferno",
 # Map view
 # ═══════════════════════════════════════════════════════════════
 
-def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None):
+# sparse_disp --metric: label, colormap (viridis: large = good, inferno: small = good)
+METRICS = {
+    "cramer_rao": ("cramer_rao (small = good)", "inferno"),
+    "parabola_curvature": ("parabola_curvature (small = good)", "inferno"),
+    "peak_ratio": ("peak_ratio (small = good)", "inferno"),
+    "snr": ("snr (large = good)", "viridis"),
+}
+
+
+def match_quality(gdf, lr_disp_diff_fn: Optional[str] = None, metric: Optional[str] = None):
     """
-    Per-match quality, mode dependent.
+    Per-match values for the last panel of map_view(), mode dependent.
 
     Returns (values, cmap, label, clim), or None when nothing informative exists.
-      sparse_disp: 'quality' column, the correlation peak (large = good)
+      sparse_disp: 'metric' column if `metric` names the sparse_disp --metric it holds,
+                   otherwise the 'quality' column, the correlation peak (large = good)
       dense_disp : left-right disparity difference (px, small = good) sampled from
                    the parallel_stereo L-R-disp-diff raster at each match
       otherwise  : 'sigma' column if present, as written by image_align (meaning depends on the mode)
     """
+    if metric is not None and "metric" in gdf:
+        vals = gdf["metric"].values
+        label, cmap = METRICS[metric]
+        return vals, cmap, f"Match metric: {label}", pltlib.get_clim(vals, (2, 98))
     if "quality" in gdf:
         return gdf["quality"].values, "viridis", "Correlation peak (quality, large = good)", (0, 1)
     if lr_disp_diff_fn and os.path.exists(lr_disp_diff_fn):
@@ -310,7 +324,8 @@ def map_view(ref_fn: str, src_fn: str, gdf, out_fn: str, title: str = "",
     if quality is not None:
         values, cmap, label, clim = quality
         _points(axes[1, 1], ref, gdf, values, cmap, label, clim,
-                f"Match quality, median = {np.nanmedian(values):.3g}", xy_scale)
+                f"{'Match metric' if label.startswith('Match metric') else 'Match quality'}, "
+                f"median = {np.nanmedian(values):.3g}", xy_scale)
     else:
         axes[1, 1].axis("off")
         axes[1, 1].text(0.5, 0.5, "No per-match quality available", ha="center", va="center",

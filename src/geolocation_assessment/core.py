@@ -9,6 +9,7 @@ Supports three matching modes:
   - dense_disp:  dense MGM correlation (parallel_stereo + image_align)
 """
 
+import glob
 import os
 import sys
 import subprocess
@@ -134,6 +135,7 @@ def geolocation_assessment(
     mode: Literal["sparse_ip", "sparse_disp", "dense_disp"] = "sparse_ip",
     ip_detect_method: Literal[0, 1] = 1,
     metric: Literal["parabola_curvature", "cramer_rao", "peak_ratio", "snr"] = "cramer_rao",
+    min_quality: float = 0.5,
     search_range: int = 30,
     visualize: Annotated[bool, cyclopts.Parameter(negative="")] = False,
     radial_clim: Annotated[Optional[tuple[float, float]], cyclopts.Parameter(negative="")] = None,
@@ -168,11 +170,16 @@ def geolocation_assessment(
     ip_detect_method
         Interest point detection method (sparse_ip mode only): 0 = OBALoG, 1 = SIFT.
     metric
-        Per-match quality metric (sparse_disp mode only):
+        Per-match metric (sparse_disp mode only), written to the 'metric' column and
+        shown in the map view. Use it to weight the matches downstream:
         - 'parabola_curvature': sigma = 1/sqrt(peak sharpness) (small = good).
         - 'cramer_rao': sigma = sqrt((1-C)/peak sharpness) (small = good).
         - 'peak_ratio': competing peak / main peak, a uniqueness test (small = good).
         - 'snr': correlation signal-to-noise ratio (large = good).
+    min_quality
+        Keep only matches whose 'quality' (correlation peak, at most 1, large = good) is
+        at least this value (sparse_disp mode only). 0 keeps every match. All matches
+        stay in asp/run-all-matches-METRIC.gpkg, so changing this does not rerun ASP.
     search_range
         Initial x/y search range in pixels (sparse_disp mode only). The default of
         30 matches the dense_disp correlation search window (--corr-search -30 -30 30 30).
@@ -180,7 +187,8 @@ def geolocation_assessment(
         Also write two figures next to the match points: an error report
         (REF__SRC_MODE_error_report.png: circular error plot, dx/dy histograms,
         statistics) and a map view (REF__SRC_MODE_mapview.png: reference and
-        source images, matches coloured by radial offset and by match quality).
+        source images, matches coloured by radial offset and by --metric for sparse_disp, or the
+        L-R disparity difference for dense_disp).
     radial_clim
         Colour stretch (min max; metres, or pixels for Level-1B) for the radial offset in the map view.
         Defaults to the 2-98 percentile of this run; pass the same values across
@@ -196,6 +204,8 @@ def geolocation_assessment(
         sys.exit(f"Reference file not found: {reference}")
     if not fn_check(source):
         sys.exit(f"Source file not found: {source}")
+    if not 0 <= min_quality <= 1:
+        sys.exit(f"--min-quality must be between 0 and 1, got {min_quality}")
     
     # ─── Create output directory ───────────────────────────────
     outdir = Path(output)
@@ -276,12 +286,13 @@ def geolocation_assessment(
         )
 
     elif mode == "sparse_disp":
-        _run_sparse_disp(
+        filtered = _run_sparse_disp(
             left=str(ref_warp_fn),
             right=str(src_warp_fn),
             outprefix=outprefix,
             output_gpkg=output_gpkg,
             metric=metric,
+            min_quality=min_quality,
             search_range=search_range,
             overwrite=overwrite,
             verbose=verbose,
@@ -306,6 +317,7 @@ def geolocation_assessment(
             fig_prefix=str(outdir / f"{match_prefix}_{mode}"),
             names=(ref_prefix, src_prefix),
             mode=mode,
+            metric=metric if mode == "sparse_disp" and filtered else None,
             pixel_units=level1b,
             lr_disp_diff_fn=f"{outprefix}-L-R-disp-diff.tif",
             radial_clim=radial_clim,
@@ -339,6 +351,7 @@ def _visualize(
     overwrite: bool,
     verbose: bool,
     pixel_units: bool = False,
+    metric: Optional[str] = None,
 ) -> None:
     """Write the error report and map view figures for a set of match points."""
 
@@ -348,7 +361,10 @@ def _visualize(
 
     report_fn = f"{fig_prefix}_error_report.png"
     mapview_fn = f"{fig_prefix}_mapview.png"
-    if os.path.exists(report_fn) and os.path.exists(mapview_fn) and not overwrite:
+    # Figures older than the match points show another --min-quality or --metric: redraw them.
+    current = all(os.path.exists(f) and os.path.getmtime(f) >= os.path.getmtime(output_gpkg)
+                  for f in (report_fn, mapview_fn))
+    if current and not overwrite:
         if verbose:
             print(f"\nFigures already exist: {report_fn}, {mapview_fn}")
             print("  Use --overwrite to regenerate.")
@@ -358,8 +374,8 @@ def _visualize(
     from . import plotting
 
     gdf = gpd.read_file(output_gpkg)
-    if len(gdf) == 0:
-        print(f"\n  No match points to plot: {output_gpkg}")
+    if len(gdf) < 10:
+        print(f"\n  Too few match points to plot ({len(gdf)}): {output_gpkg}")
         return
 
     # Shared part of the two names (e.g. the scene id) on the first line, the
@@ -382,7 +398,7 @@ def _visualize(
     clim_label = f"{radial_clim[0]:g}–{radial_clim[1]:g} {unit} (fixed)" if radial_clim else ""
     plotting.map_view(
         ref_fn, src_fn, gdf, mapview_fn, title=title,
-        quality=plotting.match_quality(gdf, lr_disp_diff_fn),
+        quality=plotting.match_quality(gdf, lr_disp_diff_fn, metric),
         radial_clim=radial_clim, clim_label=clim_label,
         ref_name=f"Reference: {ref_name}", src_name=f"Source: {src_name}",
         pixel_units=pixel_units,
@@ -530,17 +546,32 @@ def _run_sparse_disp(
     outprefix: str,
     output_gpkg: str,
     metric: str,
+    min_quality: float,
     search_range: int,
     overwrite: bool,
     verbose: bool,
-) -> None:
-    """Run sparse disparity matching via sparse_disp."""
+) -> bool:
+    """
+    Run sparse disparity matching via sparse_disp, then drop low-quality matches.
 
-    if os.path.exists(output_gpkg) and not overwrite:
+    Returns False if an output from before --min-quality was kept as it is.
+    """
+
+    # ASP writes every match here; output_gpkg gets those with quality >= min_quality.
+    # Renamed from partial_gpkg once ASP succeeds, so a killed run is not reused.
+    all_gpkg = f"{outprefix}-all-matches-{metric}.gpkg"
+    partial_gpkg = f"{outprefix}-partial-{metric}.gpkg"
+
+    if os.path.exists(all_gpkg) and not overwrite:
         if verbose:
-            print(f"\nSparse disparity matches already exist: {output_gpkg}")
+            print(f"\nSparse disparity matches already exist: {all_gpkg}")
             print("  Use --overwrite to regenerate.")
-        return
+        _filter_matches(all_gpkg, output_gpkg, min_quality, verbose)
+        return True
+    if os.path.exists(output_gpkg) and not overwrite and not glob.glob(f"{glob.escape(outprefix)}-all-matches-*.gpkg"):
+        print(f"\n  Warning: keeping {output_gpkg}, written before --min-quality existed:")
+        print("  it is not filtered, and may hold another --metric. Use --overwrite to replace it.")
+        return False
 
     if verbose:
         print("\n══════════════════════════════════════════════════")
@@ -560,19 +591,42 @@ def _run_sparse_disp(
         "--left-right-tol", "1",
         "--metric", metric,
         "--save-match-file",
-        "--match-points-geopackage", output_gpkg,
+        "--match-points-geopackage", partial_gpkg,
         "-x", str(search_range),
         "-y", str(search_range),
     ]
 
     _run_cmd(cmd, msg="Sparse disparity matching: sparse_disp")
 
-    if os.path.exists(output_gpkg):
-        if verbose:
-            print(f"\n  Sparse disparity matches written to: {output_gpkg}")
+    if os.path.exists(partial_gpkg):
+        os.replace(partial_gpkg, all_gpkg)
+        _filter_matches(all_gpkg, output_gpkg, min_quality, verbose)
     else:
         if verbose:
-            print(f"\n  Warning: expected output not found: {output_gpkg}")
+            print(f"\n  Warning: expected output not found: {partial_gpkg}")
+    return True
+
+
+def _filter_matches(all_gpkg: str, output_gpkg: str, min_quality: float, verbose: bool) -> None:
+    """Write the matches with quality >= min_quality to output_gpkg, unless it already holds them."""
+    import geopandas as gpd
+
+    matches = gpd.read_file(all_gpkg)
+    kept = matches[matches["quality"] >= min_quality] if min_quality > 0 else matches
+    if verbose:
+        print(f"\n  Quality >= {min_quality:g}: kept {len(kept)} of {len(matches)} matches")
+    if len(kept) == 0:
+        print(f"  Warning: no match has quality >= {min_quality:g}; try a lower --min-quality")
+
+    if os.path.exists(output_gpkg):
+        old = gpd.read_file(output_gpkg)
+        columns = ["id", "dx", "dy", "metric", "quality"]
+        if len(old) == len(kept) and (old[columns].values == kept[columns].values).all():
+            return
+        os.remove(output_gpkg)
+    kept.to_file(output_gpkg, layer="matches", driver="GPKG")
+    if verbose:
+        print(f"  Sparse disparity matches written to: {output_gpkg}")
 
 
 # ═══════════════════════════════════════════════════════════════
